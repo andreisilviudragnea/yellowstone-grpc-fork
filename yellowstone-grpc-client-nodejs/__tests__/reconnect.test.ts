@@ -242,6 +242,41 @@ describe("native reconnect subscriptions", () => {
     }
   });
 
+  test("rejects a filter change on an open recovery stream with the reason", async () => {
+    const server = await startServer((stream) => send(stream, account("10")));
+    let stream: ClientReconnectDuplexStream | undefined;
+    try {
+      const client = new Client(server.endpoint, undefined, undefined);
+      await client.connect();
+      stream = await client.subscribeWithReconnect(request);
+      const events = stream[Symbol.asyncIterator]();
+      expect((await events.next()).value).toMatchObject({ type: "Update" });
+      const widened = SubscribeRequest.fromPartial({
+        accounts: {
+          accounts: {
+            account: [
+              "11111111111111111111111111111111",
+              "SysvarC1ock11111111111111111111111111111111",
+            ],
+          },
+        },
+      });
+      await expect(
+        new Promise<void>((resolve, reject) =>
+          stream!.write(widened, (error) =>
+            error ? reject(error) : resolve(),
+          ),
+        ),
+      ).rejects.toThrow(
+        "bank replay requires fixed filters; only ping requests may be sent after subscribing",
+      );
+      expect(server.requests).toHaveLength(1);
+    } finally {
+      stream?.destroy();
+      await server.close();
+    }
+  });
+
   test("closing a native recovery stream cancels its pending read", async () => {
     const server = await startServer(() => {});
     let stream:

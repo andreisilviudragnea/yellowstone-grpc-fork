@@ -170,6 +170,12 @@ impl ReconnectDuplexStream {
     let sink = self
       .inner
       .take_sink_for_write("Cannot write to a closed subscription stream")?;
+    if request.ping.is_none() {
+      return Err(napi::Error::new(
+        napi::Status::InvalidArg,
+        "bank replay requires fixed filters; only ping requests may be sent after subscribing",
+      ));
+    }
     let terminal_error = self.inner.terminal_error.clone();
     env.spawn_future_with_callback(
       ReconnectInner::send_subscribe_request(
